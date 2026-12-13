@@ -25,6 +25,9 @@ pub struct NoteMetadata {
     pub pinned: bool,
     #[serde(default)]
     pub docked_edge: bool,
+    /// Échéance des tâches de la note, au format `AAAA-MM-JJ`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_date: Option<String>,
     #[serde(default)]
     pub updated_at: String,
 }
@@ -46,6 +49,13 @@ impl NoteMetadata {
         }
         self.title = self.title.take().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
         self.project = self.project.take().map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+
+        // Une date illisible est ignorée plutôt que de bloquer la lecture de la note.
+        self.due_date = self
+            .due_date
+            .take()
+            .filter(|d| chrono::NaiveDate::parse_from_str(d.trim(), "%Y-%m-%d").is_ok())
+            .map(|d| d.trim().to_string());
 
         let mut seen: Vec<String> = Vec::new();
         for label in self.labels.drain(..) {
@@ -118,6 +128,7 @@ mod tests {
                 color: "blue".into(),
                 pinned: true,
                 docked_edge: false,
+                due_date: Some("2026-03-04".into()),
                 updated_at: "2026-01-01T10:00:00Z".into(),
             },
             content: "# Titre\n\n- [ ] tâche\n---\nsuite avec --- dedans\n".into(),
@@ -163,6 +174,14 @@ mod tests {
         assert!(parse_note("pas de frontmatter").is_err());
         assert!(parse_note("---\nid: x\n").is_err());
         assert!(parse_note("---\nid: ../evil\n---\n").is_err());
+    }
+
+    #[test]
+    fn invalid_due_date_is_dropped() {
+        let note = parse_note("---\nid: x3\ndue_date: demain\n---\n").unwrap();
+        assert_eq!(note.metadata.due_date, None);
+        let note = parse_note("---\nid: x4\ndue_date: 2026-12-31\n---\n").unwrap();
+        assert_eq!(note.metadata.due_date.as_deref(), Some("2026-12-31"));
     }
 
     #[test]

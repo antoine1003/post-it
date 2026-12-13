@@ -14,6 +14,9 @@ pub struct Geometry {
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    /// Ordonnée de la languette quand la note est ancrée sur le bord (réglée en la faisant glisser).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dock_y: Option<i32>,
 }
 
 /// Configuration globale persistée dans `data/config.json`.
@@ -25,11 +28,13 @@ pub struct AppConfig {
     pub projects: Vec<String>,
     /// Filtre actif du tray : `None` = toutes les notes, `Some("")` = sans projet, `Some(nom)` = ce projet.
     pub project_filter: Option<String>,
+    /// Nombre de jours avant l'échéance à partir duquel une note est signalée.
+    pub due_soon_days: u32,
 }
 
 impl Default for AppConfig {
     fn default() -> Self {
-        Self { version: 1, projects: Vec::new(), project_filter: None }
+        Self { version: 1, projects: Vec::new(), project_filter: None, due_soon_days: 2 }
     }
 }
 
@@ -113,6 +118,7 @@ impl Storage {
                 color: note::DEFAULT_COLOR.to_string(),
                 pinned: false,
                 docked_edge: false,
+                due_date: None,
                 updated_at: String::new(),
             },
             content: String::new(),
@@ -271,7 +277,7 @@ mod tests {
         let s = temp_storage("config");
         assert_eq!(s.load_config().unwrap(), AppConfig::default());
 
-        let cfg = AppConfig { version: 1, projects: vec!["Site Web".into()], project_filter: Some(String::new()) };
+        let cfg = AppConfig { version: 1, projects: vec!["Site Web".into()], project_filter: Some(String::new()), due_soon_days: 3 };
         s.save_config(&cfg).unwrap();
         assert_eq!(s.load_config().unwrap(), cfg);
 

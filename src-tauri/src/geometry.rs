@@ -43,6 +43,14 @@ impl GeometryStore {
         });
     }
 
+    /// Mémorise l'ordonnée de la languette ; `fallback` crée l'entrée si la note n'a jamais été flottante.
+    pub fn set_dock_y(app: &AppHandle, id: &str, y: i32, fallback: Geometry) {
+        if let Ok(mut m) = app.state::<GeometryStore>().map.lock() {
+            m.entry(id.to_string()).or_insert(fallback).dock_y = Some(y);
+        }
+        Self::persist_later(app);
+    }
+
     pub fn forget(app: &AppHandle, id: &str) {
         let removed = app.state::<GeometryStore>().map.lock().map(|mut m| m.remove(id).is_some()).unwrap_or(false);
         if removed {
@@ -64,12 +72,16 @@ pub fn on_change(window: &tauri::Window) {
     if pos.x < -10_000 || size.width < MIN_RECORDED.0 || size.height < MIN_RECORDED.1 {
         return;
     }
-    let geometry = Geometry { x: pos.x, y: pos.y, width: size.width, height: size.height };
     let changed = app
         .state::<GeometryStore>()
         .map
         .lock()
-        .map(|mut m| m.insert(id.to_string(), geometry) != Some(geometry))
+        .map(|mut m| {
+            // On garde l'ordonnée de languette déjà mémorisée : elle ne dépend pas de la position flottante.
+            let dock_y = m.get(id).and_then(|g| g.dock_y);
+            let geometry = Geometry { x: pos.x, y: pos.y, width: size.width, height: size.height, dock_y };
+            m.insert(id.to_string(), geometry) != Some(geometry)
+        })
         .unwrap_or(false);
     if changed {
         GeometryStore::persist_later(app);

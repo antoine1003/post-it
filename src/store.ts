@@ -1,11 +1,11 @@
 import { create } from "zustand";
 import { api } from "./api";
-import type { AppConfig, Note, NoteMetadata } from "./types";
+import type { AppConfig, Note, NoteMetadata, UrgencyInfo } from "./types";
 
 const SAVE_DEBOUNCE_MS = 500;
 
 /** Champs modifiables depuis l'UI (tout sauf id / updated_at). */
-export type NotePatch = Partial<Pick<NoteMetadata, "title" | "project" | "labels" | "color" | "pinned" | "docked_edge">>;
+export type NotePatch = Partial<Pick<NoteMetadata, "title" | "project" | "labels" | "color" | "pinned" | "docked_edge" | "due_date">>;
 
 interface NoteState {
   /** Métadonnées de la note affichée. Le corps Markdown n'est PAS dans le store (pas de re-rendu à la frappe). */
@@ -14,6 +14,9 @@ interface NoteState {
   /** Projets connus : config.projects ∪ projets des notes existantes. */
   projects: string[];
   error: string | null;
+  /** Urgence de l'échéance, calculée et poussée par le backend. */
+  urgency: UrgencyInfo;
+  setUrgency: (info: UrgencyInfo) => void;
   /** `noteId` : note de cette fenêtre (label `note-<id>`). Sans id (dev navigateur) : la plus récente. */
   init: (noteId: string | null) => Promise<void>;
   patch: (patch: NotePatch) => void;
@@ -59,6 +62,8 @@ export const useNoteStore = create<NoteState>((set, get) => {
     config: null,
     projects: [],
     error: null,
+    urgency: { urgency: "none", days: null },
+    setUrgency: (urgency) => set({ urgency }),
 
     init: async (noteId) => {
       try {
@@ -72,6 +77,7 @@ export const useNoteStore = create<NoteState>((set, get) => {
           projects: unique([...config.projects, ...notes.flatMap((n) => (n.project ? [n.project] : []))]),
           error: null,
         });
+        api.getUrgency(note.id).then((u) => set({ urgency: u })).catch(() => undefined);
       } catch (e) {
         set({ error: errMsg(e) });
       }

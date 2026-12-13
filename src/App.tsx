@@ -5,8 +5,10 @@ import { TitleBar } from "./components/TitleBar";
 import { ProjectBadge } from "./components/ProjectBadge";
 import { NoteEditor } from "./components/NoteEditor";
 import { TagsFooter } from "./components/TagsFooter";
+import { DueDate } from "./components/DueDate";
 import { DockTab } from "./components/DockTab";
 import { useDock } from "./useDock";
+import { useUrgencyEvents } from "./useUrgency";
 
 function TitleInput() {
   const title = useNoteStore((s) => s.meta?.title ?? "");
@@ -26,6 +28,7 @@ export default function App() {
   const color = useNoteStore((s) => s.meta?.color);
   const error = useNoteStore((s) => s.error);
   const dock = useDock();
+  useUrgencyEvents();
 
   useEffect(() => {
     const label = getCurrentWindow().label;
@@ -48,7 +51,7 @@ export default function App() {
   if (ready && dock.docked && !dock.expanded) {
     return (
       <div className="h-full" {...dock.handlers}>
-        <DockTab onOpen={dock.openNow} />
+        <DockTab onOpen={dock.openNow} onPress={dock.cancelOpen} />
       </div>
     );
   }
@@ -60,8 +63,11 @@ export default function App() {
         <TitleBar onToggleDock={dock.toggleDock} />
         {ready ? (
           <>
-            <div className="flex shrink-0 items-center gap-2 px-2.5 pt-2">
-              <ProjectBadge />
+            <div className="flex shrink-0 flex-col gap-1 px-2.5 pt-2">
+              <div className="flex items-center gap-1.5">
+                <ProjectBadge />
+                <DueDate />
+              </div>
               <TitleInput />
             </div>
             <NoteEditor />

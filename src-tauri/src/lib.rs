@@ -3,11 +3,24 @@ mod geometry;
 mod note;
 mod storage;
 mod tray;
+mod urgency;
 mod windows;
 
 use note::Note;
 use storage::{AppConfig, Storage};
 use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+
+/// Après toute écriture : menu du tray (projets) et échéances (badges).
+fn on_data_changed(app: &AppHandle) {
+    tray::refresh_if_projects_changed(app);
+    urgency::refresh(app);
+}
+
+/// Urgence actuelle d'une note (état initial d'une fenêtre ; les changements arrivent par événement).
+#[tauri::command]
+fn get_urgency(app: AppHandle, id: String) -> Result<urgency::UrgencyInfo, String> {
+    urgency::for_note(&app, &id)
+}
 
 #[tauri::command]
 fn get_data_dir(storage: State<'_, Storage>) -> String {
@@ -29,7 +42,7 @@ fn read_note(storage: State<'_, Storage>, id: String) -> Result<Note, String> {
 async fn create_note(app: AppHandle, storage: State<'_, Storage>, project: Option<String>) -> Result<Note, String> {
     let note = storage.create_note(project)?;
     windows::open_note_window(&app, &note.metadata.id, true)?;
-    tray::refresh_if_projects_changed(&app);
+    on_data_changed(&app);
     Ok(note)
 }
 
@@ -37,7 +50,7 @@ async fn create_note(app: AppHandle, storage: State<'_, Storage>, project: Optio
 #[tauri::command]
 fn save_note(app: AppHandle, storage: State<'_, Storage>, mut note: Note) -> Result<Note, String> {
     storage.save_note(&mut note)?;
-    tray::refresh_if_projects_changed(&app);
+    on_data_changed(&app);
     Ok(note)
 }
 
@@ -49,7 +62,7 @@ async fn delete_note(app: AppHandle, storage: State<'_, Storage>, id: String) ->
         w.destroy().map_err(|e| e.to_string())?;
     }
     geometry::GeometryStore::forget(&app, &id);
-    tray::refresh_if_projects_changed(&app);
+    on_data_changed(&app);
     Ok(())
 }
 
@@ -65,6 +78,12 @@ async fn dock_expand(app: AppHandle, id: String, expanded: bool) -> Result<(), S
     dock::set_expanded(&app, &id, expanded)
 }
 
+/// Déplace une note ancrée : languette le long du bord, ou note ouverte librement (voir `dock::drag`).
+#[tauri::command]
+async fn dock_drag(app: AppHandle, id: String, grab_x: f64, grab_y: f64, finish: bool) -> Result<(), String> {
+    dock::drag(&app, &id, grab_x, grab_y, finish)
+}
+
 #[tauri::command]
 fn load_config(storage: State<'_, Storage>) -> Result<AppConfig, String> {
     storage.load_config()
@@ -73,7 +92,7 @@ fn load_config(storage: State<'_, Storage>) -> Result<AppConfig, String> {
 #[tauri::command]
 fn save_config(app: AppHandle, storage: State<'_, Storage>, config: AppConfig) -> Result<(), String> {
     storage.save_config(&config)?;
-    tray::refresh_if_projects_changed(&app);
+    on_data_changed(&app);
     Ok(())
 }
 
@@ -88,6 +107,7 @@ pub fn run() {
         .setup(move |app| {
             app.manage(storage);
             app.manage(dock::DockRegistry::default());
+            app.manage(urgency::UrgencyState::default());
             app.manage(geometry::GeometryStore::load(&app.state::<Storage>()));
             let handle = app.handle();
             tray::init(handle)?;
@@ -98,6 +118,8 @@ pub fn run() {
                 storage.create_note(None)?;
             }
             windows::apply_filter(handle)?;
+            urgency::refresh(handle);
+            urgency::spawn_timer(handle);
             Ok(())
         })
         // Fermer une note la masque : l'application continue de vivre dans le System Tray.
@@ -112,6 +134,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_data_dir,
+            get_urgency,
             list_notes,
             read_note,
             create_note,
@@ -119,6 +142,7 @@ pub fn run() {
             delete_note,
             dock_note,
             dock_expand,
+            dock_drag,
             load_config,
             save_config,
         ])

@@ -46,14 +46,14 @@ export const ProjectBadge = memo(function ProjectBadge() {
     <div ref={rootRef} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium transition hover:bg-[var(--hairline)]"
+        className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ring-1 ring-inset ring-black/5 transition hover:brightness-95 dark:ring-white/10 dark:hover:brightness-125"
         style={{ background: "var(--surface)", color: project ? "var(--fg)" : "var(--fg-muted)" }}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <Folder size={11} />
+        <Folder size={12} />
         <span className="truncate">{project ?? "Aucun projet"}</span>
-        <ChevronDown size={10} className="shrink-0 opacity-60" />
+        <ChevronDown size={11} className="shrink-0 opacity-60" />
       </button>
 
       {open && (

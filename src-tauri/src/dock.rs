@@ -9,6 +9,8 @@
 //! intercepte les clics sur un écran voisin et permet d'empiler plusieurs languettes sans chevauchement.
 //! Les positions et tailles sont en pixels physiques ; le survol (délais anti-rebond) est géré côté frontend.
 
+use crate::geometry::GeometryStore;
+use crate::storage::{Geometry, Storage};
 use crate::windows::{label_for, note_windows, LABEL_PREFIX};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -24,6 +26,8 @@ const PAD: f64 = 8.0;
 const TAB_HEIGHT: f64 = 112.0;
 const TAB_GAP: f64 = 6.0;
 const MIN_SIZE: (f64, f64) = (240.0, 200.0);
+/// Distance (px CSS) au bord droit de l'écran en deçà de laquelle une note déposée s'accroche.
+const SNAP_DISTANCE: f64 = 120.0;
 const ANIM_MS: u64 = 200;
 const FRAME_MS: u64 = 12;
 
@@ -150,7 +154,9 @@ pub fn dock(app: &AppHandle, id: &str, animate_move: bool) -> Result<(), String>
     let (dock_y, generation, my_gen) = {
         let mut reg = registry.0.lock().map_err(err)?;
         let taken: Vec<i32> = reg.values().filter(|e| e.dock_x == dock_x).map(|e| e.dock_y).collect();
-        let dock_y = free_y(pos.y, &area, tab_h, &taken);
+        // Au démarrage (`!animate_move`) on reprend l'ordonnée choisie par l'utilisateur ; sinon, celle de la note.
+        let saved_y = if animate_move { None } else { app.state::<GeometryStore>().get(id).and_then(|g| g.dock_y) };
+        let dock_y = free_y(saved_y.unwrap_or(pos.y), &area, tab_h, &taken);
         let generation = Arc::new(AtomicU64::new(0));
         reg.insert(
             label.clone(),
@@ -251,6 +257,97 @@ pub fn set_expanded(app: &AppHandle, id: &str, expanded: bool) -> Result<(), Str
         });
     }
     Ok(())
+}
+
+/// Fait glisser une note ancrée. Le curseur est lu côté Rust, en pixels physiques ; `grab_x` / `grab_y` =
+/// point saisi (px CSS depuis le coin haut-gauche de la fenêtre). `finish` : relâchement.
+///
+/// - **Languette** (rétractée) : glissement vertical le long du bord.
+/// - **Note ouverte** (barre de titre) : déplacement libre. Au relâchement, si elle est près du bord droit d'un
+///   écran elle s'y accroche (et la languette prend cette hauteur, sur cet écran) ; sinon elle est détachée
+///   et reste flottante à l'endroit où on l'a posée.
+pub fn drag(app: &AppHandle, id: &str, grab_x: f64, grab_y: f64, finish: bool) -> Result<(), String> {
+    let label = label_for(id);
+    let w = window_of(app, id)?;
+    let scale = w.scale_factor().map_err(err)?;
+    let area = work_area(&w)?;
+    let cursor = app.cursor_position().map_err(err)?;
+    let tab_h = px(TAB_HEIGHT, scale);
+    let tab_w = px(PAD + TAB_VISIBLE, scale);
+    let registry = app.state::<DockRegistry>();
+
+    let retracted = match registry.0.lock().map_err(err)?.get(&label) {
+        Some(e) => e.retracted,
+        None => return Ok(()),
+    };
+
+    if retracted {
+        let max_y = (area.bottom - tab_h).max(area.top);
+        let y = ((cursor.y - grab_y * scale).round() as i32).clamp(area.top, max_y);
+        let (dock_x, dock_y, fallback) = {
+            let mut reg = registry.0.lock().map_err(err)?;
+            let dock_x = reg.get(&label).map(|e| e.dock_x).ok_or("fenêtre non ancrée")?;
+            // Au relâchement, la languette évite les autres languettes.
+            let dock_y = if finish {
+                let taken: Vec<i32> =
+                    reg.iter().filter(|(k, o)| **k != label && o.dock_x == dock_x).map(|(_, o)| o.dock_y).collect();
+                free_y(y, &area, tab_h, &taken)
+            } else {
+                y
+            };
+            let e = reg.get_mut(&label).ok_or("fenêtre non ancrée")?;
+            e.dock_y = dock_y;
+            (dock_x, dock_y, fallback_geometry(e, dock_y))
+        };
+        w.set_position(PhysicalPosition::new(dock_x, dock_y)).map_err(err)?;
+        if finish {
+            GeometryStore::set_dock_y(app, id, dock_y, fallback);
+        }
+        return Ok(());
+    }
+
+    // Note ouverte : déplacement libre, en gardant au moins un bout de la barre de titre à l'écran.
+    let size = w.inner_size().map_err(err)?;
+    let (width, height) = (size.width as i32, size.height as i32);
+    let keep = px(80.0, scale);
+    let x = ((cursor.x - grab_x * scale).round() as i32).clamp(area.left - width + keep, area.right - keep);
+    let y = ((cursor.y - grab_y * scale).round() as i32).clamp(area.top, (area.bottom - px(60.0, scale)).max(area.top));
+    if !finish {
+        return w.set_position(PhysicalPosition::new(x, y)).map_err(err);
+    }
+
+    if (area.right - (x + width)).abs() <= px(SNAP_DISTANCE, scale) {
+        // Accrochage au bord droit de l'écran où se trouve la note.
+        let snap_x = area.right - width;
+        let snap_y = y.clamp(area.top, (area.bottom - height).max(area.top));
+        let (dock_y, fallback) = {
+            let mut reg = registry.0.lock().map_err(err)?;
+            let taken: Vec<i32> =
+                reg.iter().filter(|(k, _)| **k != label).map(|(_, o)| o.dock_y).collect();
+            let dock_x = area.right - tab_w;
+            let dock_y = free_y(snap_y, &area, tab_h, &taken);
+            let e = reg.get_mut(&label).ok_or("fenêtre non ancrée")?;
+            e.dock_x = dock_x;
+            e.dock_y = dock_y;
+            (dock_y, fallback_geometry(e, dock_y))
+        };
+        w.set_position(PhysicalPosition::new(snap_x, snap_y)).map_err(err)?;
+        GeometryStore::set_dock_y(app, id, dock_y, fallback);
+    } else {
+        // Posée ailleurs : la note se détache et reste là.
+        if let Some(e) = registry.0.lock().map_err(err)?.get_mut(&label) {
+            e.floating_pos = Some(PhysicalPosition::new(x, y));
+        }
+        let pinned = app.state::<Storage>().read_note(id).map(|n| n.metadata.pinned).unwrap_or(false);
+        undock(app, id, pinned)?;
+    }
+    Ok(())
+}
+
+/// Géométrie « flottante » mémorisée avec l'ordonnée de languette (création de l'entrée si besoin).
+fn fallback_geometry(e: &Entry, dock_y: i32) -> Geometry {
+    let pos = e.floating_pos.unwrap_or(PhysicalPosition::new(e.dock_x, dock_y));
+    Geometry { x: pos.x, y: pos.y, width: e.expanded_size.width, height: e.expanded_size.height, dock_y: Some(dock_y) }
 }
 
 /// « Rétracter toutes les notes en marque-pages » (menu du tray).

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { api } from "./api";
 import { useNoteStore } from "./store";
+import { dragState } from "./useDockDrag";
 
-const HOVER_OPEN_DELAY_MS = 150; // anti-rebond avant le déploiement
+const HOVER_OPEN_DELAY_MS = 450; // la souris doit s'attarder : laisse le temps de saisir la languette pour la déplacer
 const HOVER_CLOSE_DELAY_MS = 300; // anti-clignotement avant la rétraction
 
 interface DockChanged {
@@ -49,7 +50,7 @@ export function useDock() {
     closeTimer.current = setTimeout(() => {
       const s = live.current;
       // Pas de rétraction si la souris est revenue, si on édite, ou si la note ouverte est épinglée.
-      if (!s.docked || !s.expanded || s.hovering || s.pinned || isEditing()) return;
+      if (!s.docked || !s.expanded || s.hovering || s.pinned || dragState.active || isEditing()) return;
       request(false);
     }, HOVER_CLOSE_DELAY_MS);
   }, [request]);
@@ -62,10 +63,12 @@ export function useDock() {
     // Perdre le focus (clic ailleurs) ou le champ actif => on réévalue la rétraction.
     const onLeaveFocus = () => scheduleRetract();
     window.addEventListener("blur", onLeaveFocus);
+    window.addEventListener("pointerup", onLeaveFocus); // fin d'un glissement lâché hors de la fenêtre
     document.addEventListener("focusout", onLeaveFocus);
     return () => {
       void unlisten.then((fn) => fn());
       window.removeEventListener("blur", onLeaveFocus);
+      window.removeEventListener("pointerup", onLeaveFocus);
       document.removeEventListener("focusout", onLeaveFocus);
       clearTimers();
     };
@@ -86,6 +89,11 @@ export function useDock() {
     scheduleRetract();
   };
 
+  /** Début d'un appui sur la languette : on annule le déploiement au survol en attente. */
+  const cancelOpen = () => {
+    if (openTimer.current) clearTimeout(openTimer.current);
+  };
+
   /** Clic sur la languette : déploiement immédiat. */
   const openNow = () => {
     if (openTimer.current) clearTimeout(openTimer.current);
@@ -98,5 +106,5 @@ export function useDock() {
     if (meta) void api.dockNote(meta.id, !meta.docked_edge, meta.pinned).catch(() => undefined);
   };
 
-  return { docked, expanded, handlers: { onMouseEnter, onMouseLeave }, openNow, toggleDock };
+  return { docked, expanded, handlers: { onMouseEnter, onMouseLeave }, openNow, cancelOpen, toggleDock };
 }

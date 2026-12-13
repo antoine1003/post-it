@@ -5,6 +5,7 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Markdown } from "tiptap-markdown";
+import { TaskListFromBullet } from "../lib/taskListShortcut";
 import { noteContent, useNoteStore } from "../store";
 
 interface MarkdownStorage {
@@ -21,6 +22,7 @@ export const NoteEditor = memo(function NoteEditor() {
       StarterKit,
       TaskList,
       TaskItem.configure({ nested: true }),
+      TaskListFromBullet,
       Placeholder.configure({ placeholder: "Écris ta note… (- [ ] pour une case à cocher)" }),
       Markdown.configure({ html: false, tightLists: true, bulletListMarker: "-", linkify: true }),
     ],
