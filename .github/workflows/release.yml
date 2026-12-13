@@ -1,0 +1,99 @@
+name: Release
+
+# Publie une release à chaque push sur master dont la version n'a pas encore été publiée.
+# Pour sortir une version : incrémenter `version` dans tauri.conf.json, package.json et Cargo.toml.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # nécessaire uniquement pour créer le tag et la release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lire la version et vérifier qu'elle est cohérente
+        id: version
+        shell: bash
+        run: |
+          v_tauri=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          v_pkg=$(node -p "require('./package.json').version")
+          v_cargo=$(sed -n 's/^version *= *"\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n1)
+          echo "tauri.conf.json=$v_tauri package.json=$v_pkg Cargo.toml=$v_cargo"
+          if [ "$v_tauri" != "$v_pkg" ] || [ "$v_tauri" != "$v_cargo" ]; then
+            echo "::error::Les versions de tauri.conf.json, package.json et Cargo.toml diffèrent."
+            exit 1
+          fi
+          echo "version=$v_tauri" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v_tauri" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "La release v$v_tauri existe déjà : rien à publier."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.version.outputs.exists == 'false'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - if: steps.version.outputs.exists == 'false'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+
+      - if: steps.version.outputs.exists == 'false'
+        name: Installer les dépendances
+        run: npm ci
+
+      - if: steps.version.outputs.exists == 'false'
+        name: Tests Rust
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      # Application portable : on ne produit que l'exécutable, sans installeur.
+      - if: steps.version.outputs.exists == 'false'
+        name: Build (tsc + Vite + Tauri release)
+        run: npx tauri build --no-bundle
+
+      - if: steps.version.outputs.exists == 'false'
+        name: Empaqueter l'exécutable portable
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Path dist-release | Out-Null
+          Copy-Item src-tauri/target/release/post-it.exe dist-release/StickyBookmark.exe
+          $zip = "StickyBookmark-v$env:VERSION-windows-x64.zip"
+          Compress-Archive -Path dist-release/StickyBookmark.exe -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  $zip" | Out-File -Encoding ascii "$zip.sha256"
+
+      - if: steps.version.outputs.exists == 'false'
+        name: Créer la release GitHub
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" \
+            "StickyBookmark-v$VERSION-windows-x64.zip" \
+            "StickyBookmark-v$VERSION-windows-x64.zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "StickyBookmark v$VERSION" \
+            --generate-notes

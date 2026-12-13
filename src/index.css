@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+/* ---------- Thèmes de couleur par note (clair / sombre automatique) ---------- */
+:root {
+  --fg: #1f2937;
+  --fg-muted: rgba(31, 41, 55, 0.55);
+  --surface: rgba(255, 255, 255, 0.5);
+  --hairline: rgba(0, 0, 0, 0.08);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #f1f5f9;
+    --fg-muted: rgba(241, 245, 249, 0.55);
+    --surface: rgba(0, 0, 0, 0.25);
+    --hairline: rgba(255, 255, 255, 0.1);
+    --shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+  }
+}
+
+/* --bg : fond teinté subtil · --border : bordure saturée · --accent : checkboxes, liens, focus */
+[data-color="yellow"] { --bg: rgba(255, 243, 176, 0.88); --border: rgba(234, 179, 8, 0.55);  --accent: #d99a00; }
+[data-color="blue"]   { --bg: rgba(206, 228, 255, 0.88); --border: rgba(59, 130, 246, 0.5);  --accent: #3b82f6; }
+[data-color="green"]  { --bg: rgba(207, 245, 219, 0.88); --border: rgba(34, 197, 94, 0.5);   --accent: #16a34a; }
+[data-color="pink"]   { --bg: rgba(255, 214, 232, 0.88); --border: rgba(236, 72, 153, 0.5);  --accent: #db2777; }
+[data-color="purple"] { --bg: rgba(228, 219, 255, 0.88); --border: rgba(139, 92, 246, 0.5);  --accent: #7c3aed; }
+[data-color="slate"]  { --bg: rgba(226, 232, 240, 0.9);  --border: rgba(100, 116, 139, 0.5); --accent: #475569; }
+
+@media (prefers-color-scheme: dark) {
+  [data-color="yellow"] { --bg: rgba(86, 70, 18, 0.88);  --border: rgba(250, 204, 21, 0.45);  --accent: #facc15; }
+  [data-color="blue"]   { --bg: rgba(24, 46, 82, 0.88);  --border: rgba(96, 165, 250, 0.45);  --accent: #60a5fa; }
+  [data-color="green"]  { --bg: rgba(20, 62, 38, 0.88);  --border: rgba(74, 222, 128, 0.4);   --accent: #4ade80; }
+  [data-color="pink"]   { --bg: rgba(84, 26, 54, 0.88);  --border: rgba(244, 114, 182, 0.45); --accent: #f472b6; }
+  [data-color="purple"] { --bg: rgba(50, 32, 88, 0.88);  --border: rgba(167, 139, 250, 0.45); --accent: #a78bfa; }
+  [data-color="slate"]  { --bg: rgba(36, 42, 54, 0.9);   --border: rgba(148, 163, 184, 0.4);  --accent: #94a3b8; }
+}
+
+/* ---------- Base ---------- */
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  background: transparent; /* fenêtre transparente */
+  overflow: hidden;
+}
+body {
+  font-family: Inter, ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  font-size: 14px;
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+.selectable, .ProseMirror, input { user-select: text; }
+
+.note-shell {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* ---------- Éditeur TipTap ---------- */
+.ProseMirror {
+  outline: none;
+  min-height: 100%;
+  line-height: 1.5;
+  caret-color: var(--accent);
+  word-break: break-word;
+}
+.ProseMirror > * + * { margin-top: 0.4em; }
+.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--fg-muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+.ProseMirror h1 { font-size: 1.35em; font-weight: 700; line-height: 1.25; }
+.ProseMirror h2 { font-size: 1.15em; font-weight: 650; line-height: 1.3; }
+.ProseMirror h3 { font-size: 1.02em; font-weight: 600; }
+.ProseMirror a { color: var(--accent); text-decoration: underline; }
+.ProseMirror ul:not([data-type="taskList"]) { list-style: disc; padding-left: 1.3em; }
+.ProseMirror ol { list-style: decimal; padding-left: 1.4em; }
+.ProseMirror li > p { margin: 0; }
+.ProseMirror blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75em;
+  color: var(--fg-muted);
+}
+.ProseMirror code {
+  font-family: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--surface);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+.ProseMirror pre {
+  font-family: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.85em;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  padding: 0.6em 0.75em;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+.ProseMirror pre code { background: none; padding: 0; }
+.ProseMirror hr { border: 0; border-top: 1px solid var(--hairline); margin: 0.8em 0; }
+
+/* Cases à cocher */
+.ProseMirror ul[data-type="taskList"] { list-style: none; padding: 0; }
+.ProseMirror ul[data-type="taskList"] ul[data-type="taskList"] { padding-left: 1.2em; margin-top: 0.2em; }
+.ProseMirror ul[data-type="taskList"] > li { display: flex; gap: 0.5em; align-items: flex-start; }
+.ProseMirror ul[data-type="taskList"] > li > label { flex: none; margin-top: 0.22em; user-select: none; }
+.ProseMirror ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
+.ProseMirror ul[data-type="taskList"] > li input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 1em;
+  height: 1em;
+  cursor: pointer;
+}
+.ProseMirror ul[data-type="taskList"] > li[data-checked="true"] > div {
+  text-decoration: line-through;
+  color: var(--fg-muted);
+}
+
+/* Scrollbar discrète */
+.scroll-thin::-webkit-scrollbar { width: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 3px; }
