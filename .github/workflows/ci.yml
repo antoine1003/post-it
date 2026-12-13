@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches-ignore: [master] # master est couvert par release.yml
+    branches-ignore: [main] # main est couvert par release.yml
 
 # Droits minimaux : la CI n'a besoin que de lire le code.
 permissions:

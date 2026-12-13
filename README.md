@@ -106,7 +106,7 @@ npx tauri build --no-bundle                          # portable release executab
 
 ### Publishing a release
 
-A push to `master` automatically publishes a release **if that version has not been released yet**. To ship a new version:
+A push to `main` automatically publishes a release **if that version has not been released yet**. To ship a new version:
 
 ```powershell
 npm run bump -- 0.2.0

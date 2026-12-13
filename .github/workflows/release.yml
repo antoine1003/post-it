@@ -1,10 +1,10 @@
 name: Release
 
-# Publie une release à chaque push sur master dont la version n'a pas encore été publiée.
+# Publie une release à chaque push sur main dont la version n'a pas encore été publiée.
 # Pour sortir une version : incrémenter `version` dans tauri.conf.json, package.json et Cargo.toml.
 on:
   push:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
