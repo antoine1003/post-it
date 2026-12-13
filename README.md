@@ -106,7 +106,16 @@ npx tauri build --no-bundle                          # portable release executab
 
 ### Publishing a release
 
-A push to `master` automatically publishes a release **if that version has not been released yet**. To ship a new version, bump `version` in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` (all three must match), then push to `master`.
+A push to `master` automatically publishes a release **if that version has not been released yet**. To ship a new version:
+
+```powershell
+npm run bump -- 0.2.0
+git add -A
+git commit -m "Release 0.2.0"
+git push
+```
+
+`npm run bump` updates `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock` (all versions must match, otherwise the release workflow fails).
 
 ## License
 
