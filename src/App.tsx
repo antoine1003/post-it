@@ -48,42 +48,45 @@ export default function App() {
     };
   }, []);
 
-  if (ready && dock.docked && !dock.expanded) {
-    return (
-      <div className="h-full" {...dock.handlers}>
-        <DockTab onOpen={dock.openNow} onPress={dock.cancelOpen} />
-      </div>
-    );
-  }
+  const retracted = ready && dock.docked && !dock.expanded;
 
   return (
-    // Marge de 8px autour de la carte : laisse la place à l'ombre dans la fenêtre transparente.
-    <div className="h-full p-2" {...dock.handlers}>
-      <div data-color={color} className="note-shell flex h-full flex-col overflow-hidden rounded-xl">
-        <TitleBar onToggleDock={dock.toggleDock} />
-        {ready ? (
-          <>
-            <div className="flex shrink-0 flex-col gap-1 px-2.5 pt-2">
-              <div className="flex items-center gap-1.5">
-                <ProjectBadge />
-                <DueDate />
+    <>
+      {retracted && (
+        <div className="h-full" {...dock.handlers}>
+          <DockTab onOpen={dock.openNow} onPress={dock.cancelOpen} />
+        </div>
+      )}
+      {/* La carte est masquée, jamais démontée : démonter l'éditeur perdrait le texte saisi depuis
+          l'ouverture, et la sauvegarde suivante écraserait le fichier avec l'ancien contenu.
+          La marge de 8px laisse la place à l'ombre dans la fenêtre transparente. */}
+      <div className={retracted ? "hidden" : "h-full p-2"} {...dock.handlers}>
+        <div data-color={color} className="note-shell flex h-full flex-col overflow-hidden rounded-xl">
+          <TitleBar onToggleDock={dock.toggleDock} />
+          {ready ? (
+            <>
+              <div className="flex shrink-0 flex-col gap-1 px-2.5 pt-2">
+                <div className="flex items-center gap-1.5">
+                  <ProjectBadge />
+                  <DueDate />
+                </div>
+                <TitleInput />
               </div>
-              <TitleInput />
+              <NoteEditor />
+              <TagsFooter />
+            </>
+          ) : (
+            <div className="grid flex-1 place-items-center px-4 text-center text-xs text-[var(--fg-muted)]">
+              {error ?? "Chargement…"}
             </div>
-            <NoteEditor />
-            <TagsFooter />
-          </>
-        ) : (
-          <div className="grid flex-1 place-items-center px-4 text-center text-xs text-[var(--fg-muted)]">
-            {error ?? "Chargement…"}
-          </div>
-        )}
-        {ready && error && (
-          <div className="shrink-0 bg-red-500/80 px-2 py-0.5 text-[11px] text-white" role="alert">
-            {error}
-          </div>
-        )}
+          )}
+          {ready && error && (
+            <div className="shrink-0 bg-red-500/80 px-2 py-0.5 text-[11px] text-white" role="alert">
+              {error}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
